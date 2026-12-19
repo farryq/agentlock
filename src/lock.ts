@@ -101,16 +101,17 @@ function walkFiles(dir: string, out: string[] = [], limit = 2000): string[] {
   return out;
 }
 
-export function buildLockfile(rootDir: string): AgentLockfile {
+export function buildLockfile(rootDir: string, options: { ignoreAreas?: LockArea[] } = {}): AgentLockfile {
   const absRoot = path.resolve(rootDir);
   const files = walkFiles(absRoot);
   const entries: Record<string, LockedEntry> = {};
+  const ignored = new Set<LockArea>(options.ignoreAreas ?? []);
 
   for (const full of files) {
     const rel = path.relative(absRoot, full).replace(/\\/g, "/");
     if (rel === "agent.lock.json") continue;
     const area = classifyArea(rel);
-    if (!area) continue;
+    if (!area || ignored.has(area)) continue;
     try {
       const stat = fs.statSync(full);
       if (stat.size > 1024 * 1024) continue;
@@ -143,10 +144,14 @@ export function buildLockfile(rootDir: string): AgentLockfile {
 export function verifyAgainstLockfile(
   rootDir: string,
   lockfile: AgentLockfile,
-  options: { allowAdded?: boolean } = {}
+  options: { allowAdded?: boolean; ignoreAreas?: LockArea[] } = {}
 ): VerifyResult {
-  const current = buildLockfile(rootDir).entries;
-  const expected = lockfile.entries;
+  const ignored = new Set<LockArea>(options.ignoreAreas ?? []);
+  const current = buildLockfile(rootDir, { ignoreAreas: options.ignoreAreas }).entries;
+  const expected: Record<string, LockedEntry> = {};
+  for (const [k, v] of Object.entries(lockfile.entries)) {
+    if (!ignored.has(v.area)) expected[k] = v;
+  }
   const allKeys = [...new Set([...Object.keys(expected), ...Object.keys(current)])].sort();
   const drift: LockDriftItem[] = [];
 

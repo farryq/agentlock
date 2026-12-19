@@ -1,6 +1,6 @@
 {
   "name": "@farryq/agentlock",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency AI Agent integrity lockfile CLI — pin SHA-256 hashes of CLAUDE.md/AGENTS.md/SKILL.md, prompts, mcp.json & tool schemas into agent.lock.json to catch silent drift, rug-pulls & prompt tampering in CI.",
   "type": "module",
   "license": "MIT",

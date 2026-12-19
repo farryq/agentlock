@@ -1,12 +1,52 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildLockfile, renderVerifyMarkdown, renderVerifyResult, verifyAgainstLockfile, type AgentLockfile } from "./lock.js";
+import {
+  buildLockfile,
+  renderVerifyMarkdown,
+  renderVerifyResult,
+  verifyAgainstLockfile,
+  type AgentLockfile,
+  type LockArea,
+} from "./lock.js";
 
 const HOOK_TEMPLATE = `#!/bin/sh
 # Installed by @farryq/agentlock --init-hook
 npx -y @farryq/agentlock verify --ci
 `;
+
+const CI_WORKFLOW_TEMPLATE = `name: agentlock
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npx -y @farryq/agentlock verify --ci --markdown >> "$GITHUB_STEP_SUMMARY"
+`;
+
+const VALID_AREAS = new Set<LockArea>(["rules", "prompts", "mcp", "schemas"]);
+
+function parseIgnoreAreas(args: string[]): LockArea[] {
+  const out: LockArea[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--ignore-area" && args[i + 1]) {
+      for (const part of args[i + 1].split(",")) {
+        const trimmed = part.trim().toLowerCase() as LockArea;
+        if (VALID_AREAS.has(trimmed)) out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
 
 function argVal(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
@@ -37,12 +77,13 @@ function runDemo(): void {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`agentlock v0.2.0 — AI Agent integrity lockfile CLI (SHA-256 pinning for rules, prompts, MCP & schemas)
+    console.log(`agentlock v0.3.0 — AI Agent integrity lockfile CLI (SHA-256 pinning for rules, prompts, MCP & schemas)
 
 Usage:
-  agentlock init [dir] [--lock agent.lock.json]
-  agentlock verify [dir] [--lock agent.lock.json] [--allow-added] [--markdown] [--ci] [--json]
+  agentlock init [dir] [--lock agent.lock.json] [--ignore-area schemas]
+  agentlock verify [dir] [--lock agent.lock.json] [--ignore-area schemas] [--allow-added] [--markdown] [--ci] [--json]
   agentlock --init-hook [dir]
+  agentlock --init-ci [dir]
   agentlock --demo`);
     return;
   }
@@ -68,14 +109,25 @@ Usage:
     return;
   }
 
+  if (args.includes("--init-ci")) {
+    const target = args.find((a) => !a.startsWith("-")) ?? ".";
+    const wfDest = path.resolve(target, ".github", "workflows", "agentlock.yml");
+    fs.mkdirSync(path.dirname(wfDest), { recursive: true });
+    fs.writeFileSync(wfDest, CI_WORKFLOW_TEMPLATE, "utf8");
+    console.log(`Wrote GitHub Actions workflow at ${path.relative(process.cwd(), wfDest)}`);
+    return;
+  }
+
   const cmd = args[0];
   const rest = args.slice(1);
   const lockName = argVal(rest, "--lock") ?? "agent.lock.json";
-  const targetDir = rest.find((a, i) => !a.startsWith("-") && rest[i - 1] !== "--lock") ?? ".";
+  const ignoreAreas = parseIgnoreAreas(rest);
+  const flagsWithValues = new Set(["--lock", "--ignore-area"]);
+  const targetDir = rest.find((a, i) => !a.startsWith("-") && !flagsWithValues.has(rest[i - 1] ?? "")) ?? ".";
   const lockPath = path.resolve(targetDir, lockName);
 
   if (cmd === "init" || cmd === "update") {
-    const lock = buildLockfile(targetDir);
+    const lock = buildLockfile(targetDir, { ignoreAreas });
     fs.writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n", "utf8");
     console.log(`Wrote ${lockPath} locking ${Object.keys(lock.entries).length} AI agent asset(s).`);
     return;
@@ -88,7 +140,10 @@ Usage:
       return;
     }
     const lock = JSON.parse(fs.readFileSync(lockPath, "utf8")) as AgentLockfile;
-    const res = verifyAgainstLockfile(targetDir, lock, { allowAdded: rest.includes("--allow-added") });
+    const res = verifyAgainstLockfile(targetDir, lock, {
+      allowAdded: rest.includes("--allow-added"),
+      ignoreAreas,
+    });
     console.log(
       rest.includes("--json")
         ? JSON.stringify(res, null, 2)
