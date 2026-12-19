@@ -1,0 +1,53 @@
+{
+  "name": "@farryq/agentlock",
+  "version": "0.1.0",
+  "description": "Zero-dependency AI Agent integrity lockfile CLI — pin SHA-256 hashes of CLAUDE.md/AGENTS.md/SKILL.md, prompts, mcp.json & tool schemas into agent.lock.json to catch silent drift, rug-pulls & prompt tampering in CI.",
+  "type": "module",
+  "license": "MIT",
+  "author": "farryq",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/farryq/agentlock.git"
+  },
+  "homepage": "https://github.com/farryq/agentlock#readme",
+  "bugs": {
+    "url": "https://github.com/farryq/agentlock/issues"
+  },
+  "keywords": [
+    "ai-agents",
+    "lockfile",
+    "integrity",
+    "mcp",
+    "supply-chain",
+    "prompt-security",
+    "sha256",
+    "ci",
+    "claude-code",
+    "cli"
+  ],
+  "bin": {
+    "agentlock": "dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.4"
+  }
+}
