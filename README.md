@@ -13,7 +13,10 @@ Zero-dependency **AI Agent integrity lockfile CLI** — pin CRLF-normalized SHA-
 npx @farryq/agentlock init
 
 # Verify in CI (exits 1 if any rule/prompt/MCP/schema drifted or was added/removed)
-npx @farryq/agentlock verify --ci
+npx @farryq/agentlock verify --ci --markdown
+
+# Install a local pre-commit hook to catch silent drift before pushing
+npx @farryq/agentlock --init-hook
 
 # Run built-in tamper-detection demo
 npx @farryq/agentlock --demo

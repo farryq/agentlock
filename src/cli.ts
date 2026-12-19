@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildLockfile, renderVerifyResult, verifyAgainstLockfile, type AgentLockfile } from "./lock.js";
+import { buildLockfile, renderVerifyMarkdown, renderVerifyResult, verifyAgainstLockfile, type AgentLockfile } from "./lock.js";
+
+const HOOK_TEMPLATE = `#!/bin/sh
+# Installed by @farryq/agentlock --init-hook
+npx -y @farryq/agentlock verify --ci
+`;
 
 function argVal(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
@@ -32,17 +37,34 @@ function runDemo(): void {
 function main(): void {
   const args = process.argv.slice(2);
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
-    console.log(`agentlock v0.1.0 — AI Agent integrity lockfile CLI (SHA-256 pinning for rules, prompts, MCP & schemas)
+    console.log(`agentlock v0.2.0 — AI Agent integrity lockfile CLI (SHA-256 pinning for rules, prompts, MCP & schemas)
 
 Usage:
   agentlock init [dir] [--lock agent.lock.json]
-  agentlock verify [dir] [--lock agent.lock.json] [--ci] [--json]
+  agentlock verify [dir] [--lock agent.lock.json] [--allow-added] [--markdown] [--ci] [--json]
+  agentlock --init-hook [dir]
   agentlock --demo`);
     return;
   }
 
   if (args.includes("--demo")) {
     runDemo();
+    return;
+  }
+
+  if (args.includes("--init-hook")) {
+    const target = args.find((a) => !a.startsWith("-")) ?? ".";
+    const gitDir = path.resolve(target, ".git");
+    if (!fs.existsSync(gitDir)) {
+      console.error(`Error: ${target} does not contain a .git directory.`);
+      process.exitCode = 2;
+      return;
+    }
+    const hookDest = path.join(gitDir, "hooks", "pre-commit");
+    fs.mkdirSync(path.dirname(hookDest), { recursive: true });
+    fs.writeFileSync(hookDest, HOOK_TEMPLATE, { encoding: "utf8", mode: 0o755 });
+    fs.chmodSync(hookDest, 0o755);
+    console.log(`Installed pre-commit hook at ${path.relative(process.cwd(), hookDest)}`);
     return;
   }
 
@@ -66,8 +88,14 @@ Usage:
       return;
     }
     const lock = JSON.parse(fs.readFileSync(lockPath, "utf8")) as AgentLockfile;
-    const res = verifyAgainstLockfile(targetDir, lock);
-    console.log(rest.includes("--json") ? JSON.stringify(res, null, 2) : renderVerifyResult(res));
+    const res = verifyAgainstLockfile(targetDir, lock, { allowAdded: rest.includes("--allow-added") });
+    console.log(
+      rest.includes("--json")
+        ? JSON.stringify(res, null, 2)
+        : rest.includes("--markdown")
+          ? renderVerifyMarkdown(res)
+          : renderVerifyResult(res)
+    );
     if (rest.includes("--ci") && !res.valid) {
       process.exitCode = 1;
     }

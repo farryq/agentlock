@@ -140,7 +140,11 @@ export function buildLockfile(rootDir: string): AgentLockfile {
   };
 }
 
-export function verifyAgainstLockfile(rootDir: string, lockfile: AgentLockfile): VerifyResult {
+export function verifyAgainstLockfile(
+  rootDir: string,
+  lockfile: AgentLockfile,
+  options: { allowAdded?: boolean } = {}
+): VerifyResult {
   const current = buildLockfile(rootDir).entries;
   const expected = lockfile.entries;
   const allKeys = [...new Set([...Object.keys(expected), ...Object.keys(current)])].sort();
@@ -180,8 +184,9 @@ export function verifyAgainstLockfile(rootDir: string, lockfile: AgentLockfile):
     }
   }
 
+  const blocking = options.allowAdded ? drift.filter((d) => d.status !== "added") : drift;
   return {
-    valid: drift.length === 0,
+    valid: blocking.length === 0,
     checkedCount: allKeys.length,
     drift,
   };
@@ -207,5 +212,30 @@ export function renderVerifyResult(res: VerifyResult): string {
     }
   }
   lines.push("", "  Run `npx @farryq/agentlock init` after reviewing changes to update agent.lock.json.");
+  return lines.join("\n");
+}
+
+export function renderVerifyMarkdown(res: VerifyResult): string {
+  if (res.valid && res.drift.length === 0) {
+    return `### 🔐 agentlock Verification — PASS\n\nAll **${res.checkedCount}** locked AI agent assets match \`agent.lock.json\` (0 drift).`;
+  }
+  const status = res.valid ? "PASS (warnings)" : "FAIL";
+  const lines = [
+    `### 🔐 agentlock Verification — ${status}`,
+    "",
+    `| Status | Asset | Area | Token Delta | Hash Change |`,
+    `| :--- | :--- | :--- | ---: | :--- |`,
+  ];
+  for (const d of res.drift) {
+    const delta = d.actualTokens - d.expectedTokens;
+    const sign = delta >= 0 ? "+" : "";
+    const hash =
+      d.status === "modified"
+        ? `\`${d.expectedSha?.slice(0, 8)}\` → \`${d.actualSha?.slice(0, 8)}\``
+        : d.status === "added"
+          ? `\`${d.actualSha?.slice(0, 8)}\``
+          : `\`${d.expectedSha?.slice(0, 8)}\` (removed)`;
+    lines.push(`| \`${d.status}\` | \`${d.path}\` | \`${d.area}\` | ${sign}${delta} | ${hash} |`);
+  }
   return lines.join("\n");
 }
