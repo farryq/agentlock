@@ -1,0 +1,31 @@
+name: "agentlock Integrity Lockfile Gate"
+description: "Verify SHA-256 integrity of CLAUDE.md, AGENTS.md, prompts, mcp.json & tool schemas against agent.lock.json."
+author: "farryq"
+branding:
+  icon: "key"
+  color: "orange"
+inputs:
+  directory:
+    description: "Target repository directory"
+    required: false
+    default: "."
+  lockfile:
+    description: "Lockfile filename"
+    required: false
+    default: "agent.lock.json"
+  markdown-summary:
+    description: "Append Markdown drift report to GITHUB_STEP_SUMMARY"
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - shell: bash
+      run: |
+        if [ "${{ inputs.markdown-summary }}" = "true" ]; then
+          npx -y @farryq/agentlock@0.4.0 verify "${{ inputs.directory }}" --lock "${{ inputs.lockfile }}" --markdown >> "$GITHUB_STEP_SUMMARY"
+        fi
+        npx -y @farryq/agentlock@0.4.0 verify "${{ inputs.directory }}" --lock "${{ inputs.lockfile }}" --ci

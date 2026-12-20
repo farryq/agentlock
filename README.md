@@ -22,6 +22,16 @@ npx @farryq/agentlock --init-hook
 npx @farryq/agentlock --demo
 ```
 
+## GitHub Actions
+
+```yaml
+- uses: farryq/agentlock@v0.4.0
+  with:
+    directory: .
+    lockfile: agent.lock.json
+    markdown-summary: "true"
+```
+
 ## License
 
 MIT © farryq
